@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mcp-gateway
+  labels:
+    app.kubernetes.io/part-of: k8s-mcp-gateway
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mcp-testbed
+  labels:
+    app.kubernetes.io/part-of: k8s-mcp-gateway
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vault
+  labels:
+    app.kubernetes.io/part-of: k8s-mcp-gateway

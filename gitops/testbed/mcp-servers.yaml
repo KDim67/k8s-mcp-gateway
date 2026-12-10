@@ -1,0 +1,275 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: gateway-internal-token
+  namespace: mcp-testbed
+type: Opaque
+stringData:
+  GATEWAY_SHARED_TOKEN: dev-gateway-internal-token
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tickets-mcp
+  namespace: mcp-testbed
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tickets-mcp
+  template:
+    metadata:
+      labels:
+        app: tickets-mcp
+        tier: mcp-server
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+      containers:
+        - name: tickets-mcp
+          image: localhost:5001/k8s-mcp-testbed:dev
+          args: ["tickets"]
+          ports:
+            - containerPort: 8001
+              name: http
+          env:
+            - name: PORT
+              value: "8001"
+            - name: ALLOWED_HOSTS
+              value: "tickets-mcp,tickets-mcp.mcp-testbed.svc,tickets-mcp.mcp-testbed.svc.cluster.local,localhost,127.0.0.1"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8001
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tickets-mcp
+  namespace: mcp-testbed
+spec:
+  selector:
+    app: tickets-mcp
+  ports:
+    - name: http
+      port: 8001
+      targetPort: 8001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: customers-db-mcp
+  namespace: mcp-testbed
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: customers-db-mcp
+  template:
+    metadata:
+      labels:
+        app: customers-db-mcp
+        tier: mcp-server
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+      containers:
+        - name: customers-db-mcp
+          image: localhost:5001/k8s-mcp-testbed:dev
+          args: ["customers-db"]
+          ports:
+            - containerPort: 8002
+              name: http
+          env:
+            - name: PORT
+              value: "8002"
+            - name: DB_HOST
+              value: "postgres.mcp-testbed.svc.cluster.local"
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: "customers"
+            - name: ALLOWED_HOSTS
+              value: "customers-db-mcp,customers-db-mcp.mcp-testbed.svc,customers-db-mcp.mcp-testbed.svc.cluster.local,localhost,127.0.0.1"
+            - name: GATEWAY_SHARED_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: gateway-internal-token
+                  key: GATEWAY_SHARED_TOKEN
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8002
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: customers-db-mcp
+  namespace: mcp-testbed
+spec:
+  selector:
+    app: customers-db-mcp
+  ports:
+    - name: http
+      port: 8002
+      targetPort: 8002
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifier-mcp
+  namespace: mcp-testbed
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notifier-mcp
+  template:
+    metadata:
+      labels:
+        app: notifier-mcp
+        tier: mcp-server
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+      containers:
+        - name: notifier-mcp
+          image: localhost:5001/k8s-mcp-testbed:dev
+          args: ["notifier"]
+          ports:
+            - containerPort: 8003
+              name: http
+          env:
+            - name: PORT
+              value: "8003"
+            - name: ALLOWED_HOSTS
+              value: "notifier-mcp,notifier-mcp.mcp-testbed.svc,notifier-mcp.mcp-testbed.svc.cluster.local,localhost,127.0.0.1"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8003
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notifier-mcp
+  namespace: mcp-testbed
+spec:
+  selector:
+    app: notifier-mcp
+  ports:
+    - name: http
+      port: 8003
+      targetPort: 8003
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: utils-mcp
+  namespace: mcp-testbed
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: utils-mcp
+  template:
+    metadata:
+      labels:
+        app: utils-mcp
+        tier: mcp-server
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+      containers:
+        - name: utils-mcp
+          image: localhost:5001/k8s-mcp-testbed:dev
+          args: ["utils"]
+          ports:
+            - containerPort: 8004
+              name: http
+          env:
+            - name: PORT
+              value: "8004"
+            - name: ALLOWED_HOSTS
+              value: "utils-mcp,utils-mcp.mcp-testbed.svc,utils-mcp.mcp-testbed.svc.cluster.local,localhost,127.0.0.1"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8004
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: utils-mcp
+  namespace: mcp-testbed
+spec:
+  selector:
+    app: utils-mcp
+  ports:
+    - name: http
+      port: 8004
+      targetPort: 8004

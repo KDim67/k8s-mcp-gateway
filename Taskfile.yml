@@ -1,0 +1,44 @@
+version: "3"
+
+tasks:
+  local:up:
+    desc: Start local kind (Calico CNI), OCI registry, and S3 state backend
+    cmds:
+      - powershell -ExecutionPolicy Bypass -File infra/local/up.ps1
+
+  local:down:
+    desc: Tear down local kind cluster, registry, and S3 backend
+    cmds:
+      - powershell -ExecutionPolicy Bypass -File infra/local/down.ps1
+
+  testbed:test:
+    desc: Lint and run unit tests for mock MCP servers and sinks
+    dir: testbed
+    cmds:
+      - uv run ruff check .
+      - uv run pytest -v
+
+  testbed:build:
+    desc: Build and push testbed image to local OCI registry
+    cmds:
+      - docker build -t localhost:5001/k8s-mcp-testbed:dev testbed
+      - docker push localhost:5001/k8s-mcp-testbed:dev
+
+  testbed:deploy:
+    desc: Apply testbed workloads, Vault, and default-deny NetworkPolicies
+    cmds:
+      - kubectl apply -k gitops/testbed
+      - kubectl apply -f gitops/policies/network-policies.yaml
+
+  infra:test:
+    desc: Validate Terraform formatting, Vault module unit tests, Trivy, and Conftest
+    cmds:
+      - terraform fmt -check -recursive infra/
+      - cmd: terraform init -backend=false
+        dir: infra/04-vault-config
+      - cmd: terraform validate
+        dir: infra/04-vault-config
+      - cmd: terraform test
+        dir: infra/04-vault-config
+      - trivy config --severity HIGH,CRITICAL --exit-code 1 infra/
+      - conftest verify --policy infra/policies

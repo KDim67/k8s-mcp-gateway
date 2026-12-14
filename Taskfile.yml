@@ -30,6 +30,27 @@ tasks:
       - kubectl apply -k gitops/testbed
       - kubectl apply -f gitops/policies/network-policies.yaml
 
+  gateway:test:
+    desc: Run Go gateway vet/unit tests and OPA Rego v1 policy tests
+    cmds:
+      - cmd: go vet ./...
+        dir: gateway
+      - cmd: go test -v ./...
+        dir: gateway
+      - docker run --rm -v "{{.ROOT_DIR}}/gitops/policies/opa:/policies:ro" openpolicyagent/opa:1.4.2 test /policies -v
+
+  gateway:build:
+    desc: Build and push distroless Go gateway image to local OCI registry
+    cmds:
+      - docker build -t localhost:5001/k8s-mcp-gateway:dev gateway
+      - docker push localhost:5001/k8s-mcp-gateway:dev
+
+  gateway:deploy:
+    desc: Deploy OPA policy ConfigMap and gateway + OPA sidecar
+    cmds:
+      - kubectl apply -k gitops/policies/opa
+      - kubectl apply -k gitops/gateway
+
   infra:test:
     desc: Validate Terraform formatting, Vault module unit tests, Trivy, and Conftest
     cmds:

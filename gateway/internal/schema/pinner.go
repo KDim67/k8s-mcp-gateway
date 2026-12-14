@@ -142,7 +142,7 @@ func (p *Pinner) CheckBeforeCall(ctx context.Context, serverName, upstreamURL, t
 }
 
 func (p *Pinner) fetchToolsList(ctx context.Context, upstreamURL string) ([]byte, error) {
-	reqBody := []byte(`{"jsonrpc":"2.0","id":"pin","method":"tools/list"}`)
+	reqBody := []byte(`{"jsonrpc":"2.0","id":"pin","method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, upstreamURL, bytes.NewReader(reqBody))
 	if err != nil {
 		return nil, err

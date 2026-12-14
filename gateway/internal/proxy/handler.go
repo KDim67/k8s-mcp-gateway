@@ -184,6 +184,10 @@ func (h *Handler) handleMCP(w http.ResponseWriter, r *http.Request) {
 	upReq.Header.Set("Accept", "application/json, text/event-stream")
 	if parsed.ProtocolVersion != "" {
 		upReq.Header.Set("MCP-Protocol-Version", parsed.ProtocolVersion)
+		upReq.Header.Set("Mcp-Method", parsed.RPC.Method)
+		if parsed.ToolName != "" {
+			upReq.Header.Set("Mcp-Name", parsed.ToolName)
+		}
 	}
 	if h.deps.Config.GatewaySharedToken != "" {
 		upReq.Header.Set("X-Gateway-Token", h.deps.Config.GatewaySharedToken)

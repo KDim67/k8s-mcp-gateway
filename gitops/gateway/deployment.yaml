@@ -62,6 +62,10 @@ spec:
               value: "/var/run/secrets/vault/token"
             - name: SCHEMA_CHECK_INTERVAL
               value: "1s"
+            - name: CLASSIFIER_URL
+              value: "http://prompt-classifier.mcp-gateway.svc.cluster.local:8090/classify"
+            - name: CLASSIFIER_TIMEOUT
+              value: "250ms"
           volumeMounts:
             - name: vault-sa-token
               mountPath: /var/run/secrets/vault

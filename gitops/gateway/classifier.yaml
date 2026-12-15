@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prompt-classifier
+  namespace: mcp-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prompt-classifier
+  template:
+    metadata:
+      labels:
+        app: prompt-classifier
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: classifier
+          image: localhost:5001/k8s-mcp-classifier:dev
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8090
+              name: http
+          env:
+            - name: INJECTION_THRESHOLD
+              value: "0.85"
+            - name: MAX_TOKENS
+              value: "256"
+            - name: ONNX_THREADS
+              value: "4"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8090
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: 2000m
+              memory: 768Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prompt-classifier
+  namespace: mcp-gateway
+spec:
+  selector:
+    app: prompt-classifier
+  ports:
+    - name: http
+      port: 8090
+      targetPort: 8090
+---
+# Classifier uses pre-baked ONNX weights and needs zero egress; accept ingress only from the gateway.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prompt-classifier-policy
+  namespace: mcp-gateway
+spec:
+  podSelector:
+    matchLabels:
+      app: prompt-classifier
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: k8s-mcp-gateway
+      ports:
+        - protocol: TCP
+          port: 8090

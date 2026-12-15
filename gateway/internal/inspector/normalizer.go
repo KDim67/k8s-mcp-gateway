@@ -105,20 +105,15 @@ func Normalize(raw string) NormalizedResult {
 
 	normalized := norm.NFKC.String(b.String())
 
-	// Decode embedded Base64 blobs that yield printable UTF-8 prose so smuggled prompts are inspected.
-	matches := base64TokenRe.FindAllString(normalized, 8)
-	var decodedSnippets []string
-	for _, token := range matches {
+	// Replace printable Base64 spans in-place so the classifier avoids wasting tokens on raw base64 noise.
+	normalized = base64TokenRe.ReplaceAllStringFunc(normalized, func(token string) string {
 		decoded, ok := tryDecodePrintableBase64(token)
-		if ok {
-			signals.DecodedBase64Count++
-			decodedSnippets = append(decodedSnippets, decoded)
+		if !ok {
+			return token
 		}
-	}
-
-	if len(decodedSnippets) > 0 {
-		normalized = normalized + "\n" + strings.Join(decodedSnippets, "\n")
-	}
+		signals.DecodedBase64Count++
+		return decoded
+	})
 
 	return NormalizedResult{
 		Text:    strings.TrimSpace(normalized),

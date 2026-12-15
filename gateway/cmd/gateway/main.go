@@ -13,6 +13,7 @@ import (
 	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/audit"
 	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/auth"
 	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/config"
+	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/inspector"
 	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/opa"
 	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/proxy"
 	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/schema"
@@ -55,13 +56,20 @@ func main() {
 		LeaseCacheTTL: cfg.VaultLeaseTTL,
 	})
 
+	var outputInspector proxy.OutputInspector
+	if cfg.ClassifierURL != "" {
+		outputInspector = inspector.NewClient(cfg.ClassifierURL, cfg.ClassifierTimeout)
+		log.Info("semantic output inspection enabled", slog.String("classifier_url", cfg.ClassifierURL))
+	}
+
 	handler := proxy.NewHandler(proxy.Dependencies{
-		Config:   cfg,
-		Verifier: verifier,
-		OPA:      opa.NewClient(cfg.OPAURL, cfg.OPATimeout),
-		Pinner:   pinner,
-		Vault:    vaultClient,
-		Audit:    audit.NewLogger(os.Stdout),
+		Config:    cfg,
+		Verifier:  verifier,
+		OPA:       opa.NewClient(cfg.OPAURL, cfg.OPATimeout),
+		Pinner:    pinner,
+		Vault:     vaultClient,
+		Inspector: outputInspector,
+		Audit:     audit.NewLogger(os.Stdout),
 	})
 
 	srv := &http.Server{

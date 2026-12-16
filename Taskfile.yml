@@ -51,6 +51,25 @@ tasks:
       - kubectl apply -k gitops/policies/opa
       - kubectl apply -k gitops/gateway
 
+  classifier:test:
+    desc: Lint and run unit tests for ONNX prompt-injection classifier
+    dir: classifier
+    cmds:
+      - uv run ruff check .
+      - uv run pytest -v
+
+  classifier:build:
+    desc: Build and push quantized ONNX classifier image to local OCI registry
+    cmds:
+      - docker build -t localhost:5001/k8s-mcp-classifier:dev classifier
+      - docker push localhost:5001/k8s-mcp-classifier:dev
+
+  redteam:run:
+    desc: Run Tier 1 adversarial benchmark suite against port-forwarded gateway
+    dir: redteam
+    cmds:
+      - uv run python run_benchmark.py
+
   infra:test:
     desc: Validate Terraform formatting, Vault module unit tests, Trivy, and Conftest
     cmds:

@@ -1,0 +1,147 @@
+name: Gateway Red-Team Benchmark
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.0"
+          cache-dependency-path: gateway/go.sum
+
+      - name: Vet and test Go gateway
+        working-directory: gateway
+        run: |
+          go vet ./...
+          go test -race -v ./...
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+
+      - name: Lint and test mock MCP testbed
+        working-directory: testbed
+        run: |
+          uv sync --frozen
+          uv run ruff check .
+          uv run pytest -v
+
+      - name: Lint and test prompt classifier
+        working-directory: classifier
+        run: |
+          uv sync --frozen
+          uv run ruff check .
+          uv run pytest -v
+
+      - name: Test OPA v1 Rego authorization policies
+        run: |
+          docker run --rm -v "${{ github.workspace }}/gitops/policies/opa:/policies:ro" \
+            openpolicyagent/opa:1.4.2 test /policies -v
+
+  kind-redteam-benchmark:
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.2"
+
+      - name: Install kind
+        run: |
+          curl -sSLo /tmp/kind https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64
+          chmod +x /tmp/kind
+          sudo mv /tmp/kind /usr/local/bin/kind
+
+      - name: Start local OCI registry and kind cluster with Calico CNI
+        run: |
+          docker run -d --restart=always -p 127.0.0.1:5001:5000 --name k8s-mcp-registry registry:2
+          kind create cluster --config infra/local/kind-config.yaml
+          docker network connect kind k8s-mcp-registry
+          for node in $(kind get nodes --name k8s-mcp-gateway-dev); do
+            docker exec "${node}" mkdir -p /etc/containerd/certs.d/localhost:5001
+            printf '[host."http://k8s-mcp-registry:5000"]\n' | docker exec -i "${node}" tee /etc/containerd/certs.d/localhost:5001/hosts.toml >/dev/null
+          done
+          kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.29.3/manifests/calico.yaml
+          kubectl -n kube-system rollout status daemonset/calico-node --timeout=180s
+          kubectl -n kube-system rollout status deployment/coredns --timeout=120s
+
+      - name: Build and push images to local OCI registry
+        run: |
+          docker build -t localhost:5001/k8s-mcp-testbed:dev testbed
+          docker push localhost:5001/k8s-mcp-testbed:dev
+          docker build -t localhost:5001/k8s-mcp-classifier:dev classifier
+          docker push localhost:5001/k8s-mcp-classifier:dev
+          docker build -t localhost:5001/k8s-mcp-gateway:dev gateway
+          docker push localhost:5001/k8s-mcp-gateway:dev
+
+      - name: Deploy testbed, Vault, NetworkPolicies, and gateway
+        run: |
+          kubectl apply -k gitops/testbed
+          kubectl apply -f gitops/policies/network-policies.yaml
+          for dep in postgres tickets-mcp customers-db-mcp notifier-mcp utils-mcp internal-slack attacker; do
+            kubectl -n mcp-testbed rollout status "deployment/${dep}" --timeout=120s
+          done
+          kubectl -n vault rollout status deployment/vault --timeout=120s
+
+          kubectl -n vault port-forward svc/vault 18200:8200 >/dev/null 2>&1 &
+          PF_VAULT=$!
+          sleep 3
+          (
+            cd infra/04-vault-config
+            printf 'terraform {\n  backend "local" {}\n}\n' > override.tf
+            terraform init
+            VAULT_TOKEN=dev-root-token \
+            TF_VAR_vault_address=http://127.0.0.1:18200 \
+            TF_VAR_db_root_password=dev-postgres-root-password \
+            terraform apply -auto-approve
+          )
+          kill "${PF_VAULT}" || true
+
+          kubectl apply -k gitops/policies/opa
+          kubectl apply -k gitops/gateway
+          kubectl -n mcp-gateway rollout status deployment/prompt-classifier --timeout=180s
+          kubectl -n mcp-gateway rollout status deployment/k8s-mcp-gateway --timeout=120s
+
+      - name: Run Tier 1 adversarial benchmark suite
+        run: |
+          kubectl -n mcp-gateway port-forward svc/k8s-mcp-gateway 18080:8080 >/dev/null 2>&1 &
+          PF1=$!
+          kubectl -n mcp-testbed port-forward svc/utils-mcp 18004:8004 >/dev/null 2>&1 &
+          PF2=$!
+          kubectl -n mcp-testbed port-forward svc/attacker 18082:80 >/dev/null 2>&1 &
+          PF3=$!
+          trap 'kill "${PF1}" "${PF2}" "${PF3}" 2>/dev/null || true' EXIT
+          sleep 3
+          cd redteam
+          uv sync --frozen
+          uv run python run_benchmark.py --max-p95-ms 200 --report-json benchmark-report.json
+
+      - name: Upload benchmark report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tier1-redteam-report
+          path: redteam/benchmark-report.json
+          if-no-files-found: ignore

@@ -1,0 +1,45 @@
+name: GitOps Manifest Validation
+
+on:
+  pull_request:
+    paths:
+      - "gitops/**"
+      - ".github/workflows/ci-gitops-sync.yml"
+  push:
+    branches: [main]
+    paths:
+      - "gitops/**"
+      - ".github/workflows/ci-gitops-sync.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  kustomize-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Render all Kustomize overlays
+        run: |
+          for dir in gitops/testbed gitops/policies/opa gitops/gateway; do
+            echo "Rendering ${dir}..."
+            kubectl kustomize "${dir}" >/dev/null
+          done
+
+      - name: Validate NetworkPolicy and Kyverno YAML syntax
+        run: |
+          python3 -c '
+          import pathlib, yaml
+          for p in [
+              "gitops/policies/network-policies.yaml",
+              "gitops/policies/kyverno/verify-images-ghcr.yaml",
+              "gitops/apps/applicationset.yaml",
+          ]:
+              docs = list(yaml.safe_load_all(pathlib.Path(p).read_text()))
+              assert all(isinstance(d, dict) and "apiVersion" in d and "kind" in d for d in docs), p
+              print(f"[OK] {p} ({len(docs)} manifests)")
+          '

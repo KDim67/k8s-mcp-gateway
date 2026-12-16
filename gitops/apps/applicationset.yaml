@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: k8s-mcp-gateway-platform
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - name: k8s-mcp-testbed
+            path: gitops/testbed
+            namespace: mcp-testbed
+            syncWave: "1"
+          - name: k8s-mcp-opa-policies
+            path: gitops/policies/opa
+            namespace: mcp-gateway
+            syncWave: "2"
+          - name: k8s-mcp-gateway
+            path: gitops/gateway
+            namespace: mcp-gateway
+            syncWave: "3"
+  template:
+    metadata:
+      name: "{{.name}}"
+      annotations:
+        argocd.argoproj.io/sync-wave: "{{.syncWave}}"
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/KDim67/k8s-mcp-gateway.git
+        targetRevision: main
+        path: "{{.path}}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{.namespace}}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

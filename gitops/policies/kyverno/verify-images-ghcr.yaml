@@ -1,0 +1,44 @@
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-k8s-mcp-gateway-images-ghcr
+spec:
+  validationActions:
+    - Deny
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 30
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+            - mcp-gateway
+            - mcp-testbed
+  matchImageReferences:
+    - glob: "ghcr.io/kdim67/k8s-mcp-gateway/*"
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: true
+    required: true
+  attestors:
+    - name: github
+      cosign:
+        keyless:
+          identities:
+            - issuer: "https://token.actions.githubusercontent.com"
+              subjectRegExp: "^https://github\\.com/KDim67/k8s-mcp-gateway/\\.github/workflows/.*$"
+        ctlog:
+          url: "https://rekor.sigstore.dev"
+  variables:
+    - name: allImages
+      expression: "images.?containers.orValue([]) + images.?initContainers.orValue([]) + images.?ephemeralContainers.orValue([])"
+  validations:
+    - expression: "variables.allImages.map(image, verifyImageSignatures(image, [attestors.github])).all(count, count > 0)"
+      message: "Container images in mcp-gateway and mcp-testbed must carry a valid GitHub Actions Cosign signature."

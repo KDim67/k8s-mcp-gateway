@@ -30,12 +30,17 @@ jobs:
       - name: Check Terraform formatting
         run: terraform fmt -check -recursive infra/
 
-      - name: Validate and unit test Vault Terraform module
-        working-directory: infra/04-vault-config
+      - name: Validate and unit test Terraform modules
         run: |
-          terraform init -backend=false
-          terraform validate
-          terraform test
+          for mod in infra/01-network infra/02-cluster infra/03-bootstrap infra/04-vault-config; do
+            echo "=== Testing ${mod} ==="
+            (
+              cd "${mod}"
+              terraform init -backend=false
+              terraform validate
+              terraform test
+            )
+          done
 
       - name: Scan IaC with Trivy
         run: |

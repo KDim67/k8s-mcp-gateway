@@ -33,7 +33,7 @@ spec:
             - name: MAX_TOKENS
               value: "256"
             - name: ONNX_THREADS
-              value: "4"
+              value: "2"
           readinessProbe:
             httpGet:
               path: /healthz

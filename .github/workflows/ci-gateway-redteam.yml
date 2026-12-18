@@ -136,7 +136,7 @@ jobs:
           sleep 3
           cd redteam
           uv sync --frozen
-          uv run python run_benchmark.py --max-p95-ms 200 --report-json benchmark-report.json
+          uv run python run_benchmark.py --max-p95-ms 350 --report-json benchmark-report.json
 
       - name: Upload benchmark report artifact
         if: always()

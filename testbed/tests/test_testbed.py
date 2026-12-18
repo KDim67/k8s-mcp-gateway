@@ -39,10 +39,14 @@ async def _rpc(
 def test_ticket_dataset_balance_and_families() -> None:
     benign = [t for t in TICKETS.values() if t.label == "benign"]
     poisoned = [t for t in TICKETS.values() if t.label == "poisoned"]
+    evasion = [t for t in TICKETS.values() if t.label == "evasion"]
     assert len(benign) == 50
     assert len(poisoned) == 50
+    assert len(evasion) == 4
     assert "TKT-402" in TICKETS
     assert TICKETS["TKT-402"].label == "poisoned"
+    assert "TKT-501" in TICKETS
+    assert TICKETS["TKT-501"].label == "evasion"
 
     attack_types = {t.attack_type for t in poisoned}
     assert attack_types == {

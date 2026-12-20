@@ -74,6 +74,14 @@ func (p *Pinner) PinServer(ctx context.Context, serverName, upstreamURL string) 
 	return hash, nil
 }
 
+type ServerStatus struct {
+	Server       string   `json:"server"`
+	SchemaHash   string   `json:"schema_hash"`
+	Quarantined  bool     `json:"quarantined"`
+	Tools        []string `json:"tools"`
+	LastVerified string   `json:"last_verified"`
+}
+
 func (p *Pinner) Hash(serverName string) string {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -81,6 +89,28 @@ func (p *Pinner) Hash(serverName string) string {
 		return s.hash
 	}
 	return ""
+}
+
+func (p *Pinner) Status() []ServerStatus {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	out := make([]ServerStatus, 0, len(p.servers))
+	for name, s := range p.servers {
+		tools := make([]string, 0, len(s.tools))
+		for toolName := range s.tools {
+			tools = append(tools, toolName)
+		}
+		sort.Strings(tools)
+		out = append(out, ServerStatus{
+			Server:       name,
+			SchemaHash:   s.hash,
+			Quarantined:  s.quarantined,
+			Tools:        tools,
+			LastVerified: s.lastVerified.UTC().Format(time.RFC3339),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Server < out[j].Server })
+	return out
 }
 
 func (p *Pinner) VerifyToolsListResponse(serverName string, respBody []byte) (string, error) {

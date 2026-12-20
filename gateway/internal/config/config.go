@@ -32,6 +32,11 @@ type Config struct {
 	MaxResponseBytes    int64
 	ClassifierURL       string
 	ClassifierTimeout   time.Duration
+	RedisAddr           string
+	RedisPassword       string
+	RateLimitMax        int
+	RateLimitWindow     time.Duration
+	EnableDemoAPI       bool
 	Upstreams           map[string]Upstream
 }
 
@@ -52,7 +57,12 @@ func Load() (Config, error) {
 		SchemaCheckInterval: envDuration("SCHEMA_CHECK_INTERVAL", 5*time.Second),
 		MaxResponseBytes:    envInt64("MAX_RESPONSE_BYTES", 256*1024),
 		ClassifierURL:       os.Getenv("CLASSIFIER_URL"),
-		ClassifierTimeout:   envDuration("CLASSIFIER_TIMEOUT", 250*time.Millisecond),
+		ClassifierTimeout:   envDuration("CLASSIFIER_TIMEOUT", 500*time.Millisecond),
+		RedisAddr:           os.Getenv("REDIS_ADDR"),
+		RedisPassword:       os.Getenv("REDIS_PASSWORD"),
+		RateLimitMax:        int(envInt64("RATE_LIMIT_MAX", 150)),
+		RateLimitWindow:     envDuration("RATE_LIMIT_WINDOW", time.Minute),
+		EnableDemoAPI:       os.Getenv("ENABLE_DEMO_API") == "true",
 	}
 
 	if cfg.JWTSecret == "" {

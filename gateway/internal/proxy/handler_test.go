@@ -16,9 +16,21 @@ import (
 	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/auth"
 	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/config"
 	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/opa"
+	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/ratelimit"
 	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/schema"
 	"github.com/KDim67/k8s-mcp-gateway/gateway/internal/vault"
 )
+
+type fixedLimiter struct {
+	allow bool
+}
+
+func (f fixedLimiter) Allow(_ context.Context, _ string) (ratelimit.Result, error) {
+	if !f.allow {
+		return ratelimit.Result{Allowed: false, Remaining: 0, Limit: 5, RetryAfter: 30 * time.Second}, nil
+	}
+	return ratelimit.Result{Allowed: true, Remaining: 4, Limit: 5}, nil
+}
 
 const proxyTestSecret = "proxy-integration-test-jwt-secret"
 
@@ -150,5 +162,48 @@ func TestGatewayEndToEndEnforcement(t *testing.T) {
 	rpResp, _ := http.DefaultClient.Do(rpReq)
 	if rpResp.StatusCode != http.StatusForbidden {
 		t.Fatalf("expected 403 after rug-pull, got %d", rpResp.StatusCode)
+	}
+
+	// 5. Prometheus metrics and audit event API reflect processed traffic.
+	mResp, err := http.Get(gw.URL + "/metrics")
+	if err != nil || mResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on /metrics, got %v err=%v", mResp, err)
+	}
+	mBuf := new(bytes.Buffer)
+	_, _ = mBuf.ReadFrom(mResp.Body)
+	if !strings.Contains(mBuf.String(), "mcp_gateway_requests_total") {
+		t.Fatal("expected mcp_gateway_requests_total in /metrics")
+	}
+
+	aResp, err := http.Get(gw.URL + "/api/audit/events")
+	if err != nil || aResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on /api/audit/events, got %v err=%v", aResp, err)
+	}
+}
+
+func TestGatewayRateLimitReturns429(t *testing.T) {
+	verifier, _ := auth.NewVerifier(proxyTestSecret, "k8s-mcp-gateway")
+	h := NewHandler(Dependencies{
+		Config: config.Config{
+			Upstreams: map[string]config.Upstream{
+				"tickets": {URL: "http://127.0.0.1:1"},
+			},
+		},
+		Verifier:    verifier,
+		Pinner:      schema.NewPinner(0, time.Second),
+		RateLimiter: fixedLimiter{allow: false},
+		Audit:       audit.NewLogger(new(bytes.Buffer)),
+	})
+	gw := httptest.NewServer(h.Routes())
+	defer gw.Close()
+
+	req, _ := http.NewRequest(http.MethodPost, gw.URL+"/mcp/tickets", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	req.Header.Set("Authorization", "Bearer "+mintJWT(t, "support-agent"))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on rate-limited call, got %v err=%v", resp, err)
+	}
+	if resp.Header.Get("Retry-After") == "" {
+		t.Fatal("expected Retry-After header on 429")
 	}
 }

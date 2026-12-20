@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -71,4 +72,20 @@ func (v *Verifier) VerifyHeader(authHeader string) (Identity, error) {
 		Subject:   claims.Subject,
 		AgentRole: claims.AgentRole,
 	}, nil
+}
+
+func (v *Verifier) MintToken(subject, role string, ttl time.Duration) (string, error) {
+	if ttl <= 0 {
+		ttl = 5 * time.Minute
+	}
+	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, AgentClaims{
+		AgentRole: role,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   subject,
+			Audience:  jwt.ClaimStrings{v.audience},
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(ttl)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+		},
+	})
+	return tok.SignedString(v.secret)
 }

@@ -3,4 +3,5 @@ kind: Kustomization
 resources:
   - deployment.yaml
   - classifier.yaml
+  - redis.yaml
   - network-policy.yaml

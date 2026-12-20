@@ -66,6 +66,14 @@ spec:
               value: "http://prompt-classifier.mcp-gateway.svc.cluster.local:8090/classify"
             - name: CLASSIFIER_TIMEOUT
               value: "500ms"
+            - name: REDIS_ADDR
+              value: "redis.mcp-gateway.svc.cluster.local:6379"
+            - name: RATE_LIMIT_MAX
+              value: "150"
+            - name: RATE_LIMIT_WINDOW
+              value: "1m"
+            - name: ENABLE_DEMO_API
+              value: "true"
           volumeMounts:
             - name: vault-sa-token
               mountPath: /var/run/secrets/vault

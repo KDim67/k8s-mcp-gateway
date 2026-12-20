@@ -2,6 +2,8 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: mcp-gateway
+  annotations:
+    linkerd.io/inject: enabled
   labels:
     app.kubernetes.io/part-of: k8s-mcp-gateway
 ---
@@ -9,6 +11,8 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: mcp-testbed
+  annotations:
+    linkerd.io/inject: enabled
   labels:
     app.kubernetes.io/part-of: k8s-mcp-gateway
 ---

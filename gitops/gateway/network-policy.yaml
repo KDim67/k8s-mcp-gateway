@@ -14,6 +14,8 @@ spec:
     - ports:
         - protocol: TCP
           port: 8080
+        - protocol: TCP
+          port: 4143
   egress:
     - to:
         - namespaceSelector:
@@ -43,6 +45,8 @@ spec:
           port: 8003
         - protocol: TCP
           port: 8004
+        - protocol: TCP
+          port: 4143
     - to:
         - namespaceSelector:
             matchLabels:
@@ -60,6 +64,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8090
+        - protocol: TCP
+          port: 4143
     - to:
         - podSelector:
             matchLabels:
@@ -67,3 +73,16 @@ spec:
       ports:
         - protocol: TCP
           port: 6379
+        - protocol: TCP
+          port: 4143
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: linkerd
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8086
+        - protocol: TCP
+          port: 8090

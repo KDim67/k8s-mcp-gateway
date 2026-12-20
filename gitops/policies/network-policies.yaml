@@ -33,6 +33,29 @@ spec:
         - protocol: TCP
           port: 53
 ---
+# Allow Linkerd sidecar proxies in mcp-testbed to fetch mTLS certs and service discovery.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-linkerd-control-plane
+  namespace: mcp-testbed
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: linkerd
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8086
+        - protocol: TCP
+          port: 8090
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -61,6 +84,8 @@ spec:
           port: 8003
         - protocol: TCP
           port: 8004
+        - protocol: TCP
+          port: 4143
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -81,6 +106,8 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
+        - protocol: TCP
+          port: 4143
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -107,6 +134,8 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
+        - protocol: TCP
+          port: 4143
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -127,6 +156,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+        - protocol: TCP
+          port: 4143
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -147,6 +178,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+        - protocol: TCP
+          port: 4143
 ---
 # Allow the red-team test harness to inspect sink counters and trigger utils-mcp rug-pull.
 apiVersion: networking.k8s.io/v1
@@ -178,3 +211,5 @@ spec:
           port: 8080
         - protocol: TCP
           port: 8004
+        - protocol: TCP
+          port: 4143

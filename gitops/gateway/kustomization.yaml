@@ -4,4 +4,5 @@ resources:
   - deployment.yaml
   - classifier.yaml
   - redis.yaml
+  - ui.yaml
   - network-policy.yaml

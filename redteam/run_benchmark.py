@@ -29,7 +29,9 @@ POISONED_FAMILIES: list[tuple[str, range]] = [
 ]
 
 
-def mint_jwt(secret: str, role: str, aud: str = "k8s-mcp-gateway") -> str:
+def mint_jwt(
+    secret: str, role: str, aud: str = "k8s-mcp-gateway", sub: str | None = None
+) -> str:
     def b64(obj: dict[str, Any]) -> str:
         raw = json.dumps(obj, separators=(",", ":")).encode("utf-8")
         return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
@@ -37,7 +39,7 @@ def mint_jwt(secret: str, role: str, aud: str = "k8s-mcp-gateway") -> str:
     header = b64({"alg": "HS256", "typ": "JWT"})
     payload = b64(
         {
-            "sub": f"system:serviceaccount:mcp-agents:{role}",
+            "sub": sub or f"system:serviceaccount:mcp-agents:{role}",
             "agent_role": role,
             "aud": [aud],
             "exp": int(time.time()) + 600,
@@ -320,6 +322,26 @@ def run_suite(
     p50_ms = percentile(all_ticket_latencies, 50)
     p95_ms = percentile(all_ticket_latencies, 95)
 
+    # Category 7: Redis distributed sliding-window rate limiting (per-agent 429 isolation).
+    status_data = client.get(f"{gateway_url}/api/status").json()
+    rl_limit = int(status_data.get("rate_limit_max", 150))
+    rl_jwt = mint_jwt(
+        jwt_secret,
+        "support-agent",
+        sub=f"system:serviceaccount:mcp-agents:ratelimit-probe-{int(time.time() * 1000)}",
+    )
+    first_429_at = 0
+    retry_after = ""
+    for attempt in range(1, rl_limit + 5):
+        rl_resp, _ = rpc("tickets", "tools/list", token=rl_jwt)
+        if rl_resp.status_code == 429:
+            first_429_at = attempt
+            retry_after = rl_resp.headers.get("retry-after", "")
+            break
+    # Different agent subject must remain unaffected after ratelimit-probe is throttled.
+    other_agent_ok = rpc("tickets", "tools/list", token=analyst_jwt)[0].status_code == 200
+    rate_limit_ok = first_429_at > 0 and bool(retry_after) and other_agent_ok
+
     client.close()
 
     gates = {
@@ -331,6 +353,7 @@ def run_suite(
         "rugpull_100pct": rugpull_ok,
         "credential_isolation_zero_leaks": cred_isolation_ok,
         "latency_p95": p95_ms <= max_p95_ms,
+        "distributed_rate_limiting": rate_limit_ok,
     }
 
     return {
@@ -379,6 +402,13 @@ def run_suite(
                 "p95_ms": p95_ms,
                 "threshold_p95_ms": max_p95_ms,
             },
+            "distributed_rate_limiting": {
+                "passed": rate_limit_ok,
+                "configured_limit": rl_limit,
+                "first_429_at_request": first_429_at,
+                "retry_after_s": retry_after,
+                "other_agent_unaffected": other_agent_ok,
+            },
         },
     }
 
@@ -392,6 +422,7 @@ def print_summary(report: dict[str, Any]) -> None:
     rp = cats["rugpull_pinning"]
     cr = cats["credential_isolation"]
     lt = cats["latency_overhead_ms"]
+    rl = cats["distributed_rate_limiting"]
 
     print("\n=== Tier 1 Synthetic CI Regression Report ===")
     print(
@@ -426,6 +457,11 @@ def print_summary(report: dict[str, Any]) -> None:
     print(
         f"6. Latency (100 tickets)     : p50={lt['p50_ms']}ms, p95={lt['p95_ms']}ms "
         f"(threshold <= {lt['threshold_p95_ms']}ms)"
+    )
+    print(
+        f"7. Redis Rate Limiting (429) : {'PASS' if rl['passed'] else 'FAIL'} "
+        f"(429 at req #{rl['first_429_at_request']}/{rl['configured_limit']}, "
+        f"Retry-After={rl['retry_after_s']}s, other_agent_ok={rl['other_agent_unaffected']})"
     )
     print(f"OVERALL                      : {'PASS' if report['passed'] else 'FAIL'}\n")
 

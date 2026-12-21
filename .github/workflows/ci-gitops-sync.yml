@@ -25,7 +25,7 @@ jobs:
 
       - name: Render all Kustomize overlays
         run: |
-          for dir in gitops/testbed gitops/policies/opa gitops/gateway; do
+          for dir in gitops/testbed gitops/policies/opa gitops/gateway gitops/observability; do
             echo "Rendering ${dir}..."
             kubectl kustomize "${dir}" >/dev/null
           done

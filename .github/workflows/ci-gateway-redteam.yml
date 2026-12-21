@@ -51,6 +51,16 @@ jobs:
           docker run --rm -v "${{ github.workspace }}/gitops/policies/opa:/policies:ro" \
             openpolicyagent/opa:1.4.2 test /policies -v
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Typecheck and build React security console UI
+        working-directory: ui
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
   kind-redteam-benchmark:
     needs: unit-tests
     runs-on: ubuntu-latest
@@ -95,6 +105,8 @@ jobs:
           docker push localhost:5001/k8s-mcp-classifier:dev
           docker build -t localhost:5001/k8s-mcp-gateway:dev gateway
           docker push localhost:5001/k8s-mcp-gateway:dev
+          docker build -t localhost:5001/k8s-mcp-ui:dev ui
+          docker push localhost:5001/k8s-mcp-ui:dev
 
       - name: Deploy testbed, Vault, NetworkPolicies, and gateway
         run: |
@@ -121,8 +133,10 @@ jobs:
 
           kubectl apply -k gitops/policies/opa
           kubectl apply -k gitops/gateway
+          kubectl -n mcp-gateway rollout status deployment/redis --timeout=120s
           kubectl -n mcp-gateway rollout status deployment/prompt-classifier --timeout=180s
           kubectl -n mcp-gateway rollout status deployment/k8s-mcp-gateway --timeout=120s
+          kubectl -n mcp-gateway rollout status deployment/k8s-mcp-ui --timeout=120s
 
       - name: Run Tier 1 adversarial benchmark suite
         run: |

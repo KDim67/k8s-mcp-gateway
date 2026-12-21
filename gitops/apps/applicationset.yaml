@@ -21,6 +21,10 @@ spec:
             path: gitops/gateway
             namespace: mcp-gateway
             syncWave: "3"
+          - name: k8s-mcp-observability
+            path: gitops/observability
+            namespace: observability
+            syncWave: "4"
   template:
     metadata:
       name: "{{.name}}"

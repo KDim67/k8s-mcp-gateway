@@ -11,6 +11,22 @@ tasks:
     cmds:
       - powershell -ExecutionPolicy Bypass -File infra/local/down.ps1
 
+  linkerd:install:
+    desc: Install Linkerd mTLS control plane into local kind cluster
+    cmds:
+      - powershell -ExecutionPolicy Bypass -File infra/local/install-linkerd.ps1
+
+  ui:build:
+    desc: Build and push React security console UI image to local OCI registry
+    cmds:
+      - docker build -t localhost:5001/k8s-mcp-ui:dev ui
+      - docker push localhost:5001/k8s-mcp-ui:dev
+
+  observability:deploy:
+    desc: Deploy Prometheus and Grafana metrics stack (no ELK/Loki)
+    cmds:
+      - kubectl apply -k gitops/observability
+
   testbed:test:
     desc: Lint and run unit tests for mock MCP servers and sinks
     dir: testbed

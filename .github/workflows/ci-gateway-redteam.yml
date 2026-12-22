@@ -54,11 +54,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
 
       - name: Typecheck and build React security console UI
         working-directory: ui
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run build
 
   kind-redteam-benchmark:

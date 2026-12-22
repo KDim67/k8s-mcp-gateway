@@ -87,9 +87,27 @@ tasks:
       - uv run python run_benchmark.py
 
   infra:test:
-    desc: Validate Terraform formatting, Vault module unit tests, Trivy, and Conftest
+    desc: Validate Terraform formatting, all four module unit tests, Trivy, and Conftest
     cmds:
       - terraform fmt -check -recursive infra/
+      - cmd: terraform init -backend=false
+        dir: infra/01-network
+      - cmd: terraform validate
+        dir: infra/01-network
+      - cmd: terraform test
+        dir: infra/01-network
+      - cmd: terraform init -backend=false
+        dir: infra/02-cluster
+      - cmd: terraform validate
+        dir: infra/02-cluster
+      - cmd: terraform test
+        dir: infra/02-cluster
+      - cmd: terraform init -backend=false
+        dir: infra/03-bootstrap
+      - cmd: terraform validate
+        dir: infra/03-bootstrap
+      - cmd: terraform test
+        dir: infra/03-bootstrap
       - cmd: terraform init -backend=false
         dir: infra/04-vault-config
       - cmd: terraform validate
